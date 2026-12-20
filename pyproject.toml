@@ -1,0 +1,17 @@
+[project]
+name = "ap-invoice-data-pipeline"
+version = "1.0.0"
+description = "Automated Invoice & AP Document Data Pipeline with Financial Data Quality & Quarantine Observability"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ap_invoice_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ap_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ap_pass_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-ap_invoices}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pipeline:
+    build: .
+    container_name: ap_invoice_pipeline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ap_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ap_pass_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-ap_invoices}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      DEFAULT_VAT_RATE: ${DEFAULT_VAT_RATE:-0.0700}
+      ROUNDING_TOLERANCE: ${ROUNDING_TOLERANCE:-0.02}
+      MAX_FILE_SIZE_BYTES: ${MAX_FILE_SIZE_BYTES:-10485760}
+      SLA_MAX_ERROR_RATE_PCT: ${SLA_MAX_ERROR_RATE_PCT:-15.0}
+      SLA_MAX_MS_PER_FILE: ${SLA_MAX_MS_PER_FILE:-500}
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+    command: ["python", "-m", "src.pipeline", "--bootstrap"]
+
+  dashboard:
+    build: .
+    container_name: ap_invoice_dashboard
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ap_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ap_pass_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-ap_invoices}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      DEFAULT_VAT_RATE: ${DEFAULT_VAT_RATE:-0.0700}
+      ROUNDING_TOLERANCE: ${ROUNDING_TOLERANCE:-0.02}
+      MAX_FILE_SIZE_BYTES: ${MAX_FILE_SIZE_BYTES:-10485760}
+      SLA_MAX_ERROR_RATE_PCT: ${SLA_MAX_ERROR_RATE_PCT:-15.0}
+      SLA_MAX_MS_PER_FILE: ${SLA_MAX_MS_PER_FILE:-500}
+    ports:
+      - "8501:8501"
+    command:
+      [
+        "streamlit",
+        "run",
+        "app/dashboard.py",
+        "--server.port=8501",
+        "--server.address=0.0.0.0",
+        "--server.headless=true",
+      ]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
